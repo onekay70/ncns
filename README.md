@@ -1,26 +1,72 @@
 # NoCode Framework
 
-Spring Boot 4.2 / Java 27 / PostgreSQL 18 backend that creates `app_*` tables from JSON blueprints and exposes a metadata-driven REST API for their records.
+A production-ready, metadata-driven **No-Code / No-SQL** platform built on **Spring Boot 4.2.0** and **PostgreSQL 18**: JSON module blueprints are turned into physical `app_*` tables by dynamic DDL and exposed through a generic REST data API, a single-page workspace UI (no frontend build step) and an App Studio visual module builder.
 
-On top of the dynamic data API it provides JWT authentication with role-based permissions, relation lookups, file/image uploads, a **metadata-driven approval workflow engine** with optional email/webhook transition notifications, an **immutable audit trail**, a single-page workspace UI (native ES modules + vanilla jQuery 4.1.0 + Bootstrap 5.3.9, no frontend build step), an App Studio visual module builder, an optional AI draft generator and an optional **Virtual Waiting Room** queue for high-traffic deployments.
+## Tech stack
+
+| Layer | Technology | Version / note |
+| --- | --- | --- |
+| Language | Java | 27 (pinned Temurin `27.0.1.1+4`; enforced range `[27.0.1.1, 27.0.2)` by `maven-enforcer-plugin`) |
+| Backend | Spring Boot | 4.2.0 (`spring-boot-starter-webmvc`, JDBC, Security, Mail, Actuator, Configuration Processor; `spring-security-oauth2-jose` for HS256 JWTs) |
+| Build | Apache Maven | 3.10.3 via Maven Wrapper (`./mvnw`, `mvnw.cmd`; wrapper 3.3.4, enforced `[3.10.3]`) |
+| Servlet container | Apache Tomcat (embedded) | 11.0.30 (`tomcat.version` pinned in `pom.xml`) |
+| Database | PostgreSQL | 18 — embedded (`embedded-postgres` 2.2.3 with binaries `18.7.0`, data directory `./data/pgdata`) or external PostgreSQL 18 |
+| Monitoring | Spring Boot Admin | 4.2.0 server + client, mounted at `/admin` |
+| Frontend CSS/JS | Bootstrap / jQuery | 5.3.9 / 4.1.0, vendored locally under `src/main/resources/static/vendor/` (no CDN, works offline) |
+| Frontend scripting | Native ES modules | `static/js/{core,api,auth,datatable,workflow,studio,admin,main}.js` (plus `app.js` shim and `queue.js`), no bundler or build step |
+
+## Feature list
+
+- **Dynamic DDL & CRUD** — JSON blueprints (`POST /api/sys/modules`) are validated (`ModuleBlueprint`), materialised as `app_<moduleName>` tables by `DynamicDdlService` (additive-only `ALTER TABLE` updates, existing data preserved) and managed through the generic REST API `GET|POST|PUT|DELETE /api/data/{moduleName}` with debounced search, sorting, filters, pagination and soft delete.
+- **ES-module frontend** — the workspace UI at `/` is split into native ES modules: `core` (state, DOM helpers), `api` (AJAX wrapper, problem parsing, toasts, queue-429 redirect), `auth` (login, JWT storage, session restore), `datatable` (sidebar, dashboard, data tables, record/delete modals, lookups), `workflow` (audit history + transition dialogs), `studio` (App Studio, AI draft modal, blueprint import/export), `admin` (Users & Roles), `main` (boot + hash routing), plus `app.js` shim and the waiting-room `queue.js`.
+- **RBAC & JWT** — stateless HS256 bearer tokens, per-module `create`/`read`/`update`/`delete` grants merged from a user's roles, `SUPER_ADMIN` bypass, first-run account `admin` / `admin123`, login brute-force throttling (`429` + `Retry-After`), user/role/permission admin APIs and the **Users & Roles** page (`#/access`), strict CSP and security headers.
+- **Relation lookups** — `relation` fields with `relationModule` + `relationDisplayField`; searchable selects backed by `GET /api/data/{relationModule}/lookup` and resolved labels in data tables.
+- **File uploads** — `file` and `image` fields upload through `POST /api/files/upload` (10 MB cap) to `UPLOAD_DIR` and download via authenticated `GET /api/files/{filename}` links.
+- **Append-only audit trail** — every create, update, delete and workflow transition is written to `_sys_audit_logs` (database trigger blocks `UPDATE`/`DELETE`); `GET /api/sys/audit-logs` and the per-row **Audit** dialog show old/new field diffs.
+- **Approval workflow engine & notifications** — blueprint-defined states and role-gated transitions with optional required remarks; notifications can send optional SMTP email (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) and/or webhook POSTs per transition (`NOTIFICATIONS_FROM`, `NOTIFICATIONS_WEBHOOK_TIMEOUT`, `NOTIFICATIONS_ALLOW_PRIVATE_WEBHOOK_HOSTS`), with delivery outcomes recorded in the audit trail.
+- **CSV export** — `GET /api/data/{moduleName}/export?format=csv` exports every matching active record (UTF-8 BOM, CRLF, RFC 4180 quoting); each data table has an **Export CSV** button.
+- **Blueprint import/export** — `GET /api/sys/export-blueprints` and `POST /api/sys/import-blueprints` move all modules (fields, relations, workflows) as one JSON bundle, applied dependency-ordered, additively and transactionally; exposed in the App Studio toolbar.
+- **Dashboard home** — `GET /api/sys/dashboard-stats` scoped to readable modules, with totals, pending approvals, records by module and recent activity.
+- **AI App Generator (optional)** — `POST /api/sys/ai-generate` drafts a blueprint from an English or Bahasa Melayu prompt using the built-in local simulator by default, or any OpenAI-compatible LLM (`AI_API_URL`, `AI_API_KEY`, `AI_API_MODEL`).
+- **Optional Virtual Waiting Room queue** — `VirtualQueueService` + `VirtualQueueFilter` gate traffic when enabled with `APP_QUEUE_ENABLED=true`; FIFO admission, HttpOnly `NCNS_Q_TOKEN` cookie, `302` to `/queue.html` for browsers, `429 application/problem+json` for APIs; tuned with `APP_QUEUE_MAX_ACTIVE_USERS` (default `200`) and `APP_QUEUE_SESSION_TIMEOUT_MINUTES` (default `10`).
+- **Operations** — Spring Boot Admin console at `/admin`, Actuator endpoints, `GET /api/system/status`, embedded or external PostgreSQL.
 
 ## Quick start
 
 ```bash
-# 1. JDK 27 (downloads the pinned Temurin build into ~/.cache/freecode-deps/tools if missing)
+# 0. First checkout only (macOS/Linux): make the wrapper executable if the archive lost the bit
+chmod +x mvnw
+
+# 1. JDK 27 — use your own JDK 27 (JAVA_HOME), or fetch the pinned Temurin build:
+#    (downloads into ~/.cache/freecode-deps/tools if missing)
 export JAVA_HOME="$(sh scripts/bootstrap-jdk.sh)"
 export PATH="$JAVA_HOME/bin:$PATH"
 export MAVEN_OPTS="-Djava.net.preferIPv6Addresses=true"
 
 # 2. Start the app (embedded PostgreSQL 18 in ./data/pgdata, HTTP on $PORT or 8080)
 ./mvnw -q -ntp spring-boot:run
+#    Windows: use mvnw.cmd instead of ./mvnw
 
 # 3. Sign in at http://localhost:8080/ with the first-run account
 #    username: admin    password: admin123
+#    Spring Boot Admin console: http://localhost:8080/admin
+```
+
+**External PostgreSQL 18 mode.** Leave `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` blank for embedded mode. To use an existing database, set all three (partial configuration fails fast) and set a strong `JWT_SECRET` — outside embedded dev mode the server refuses to start unless the secret is at least 32 characters and is not the development default:
+
+```bash
+chmod +x mvnw
+export JAVA_HOME="${JAVA_HOME:-$(sh scripts/bootstrap-jdk.sh)}"   # or any installed JDK 27
+export PATH="$JAVA_HOME/bin:$PATH"
+export DB_URL='jdbc:postgresql://localhost:5432/nocode'
+export DB_USERNAME='nocode'
+export DB_PASSWORD='change-me'
+export JWT_SECRET="$(openssl rand -hex 32)"
+./mvnw -q -ntp spring-boot:run
 ```
 
 - **Fresh databases start clean:** when `_sys_users` is empty on first startup, `SysSchemaInitializer` creates **only** the `SUPER_ADMIN` role and the user `admin` / `admin123` (BCrypt hash). No modules, demo records, extra roles or workflow definitions are seeded. The `permohonan_vendor` module is an optional sample blueprint (`samples/permohonan-vendor.json`, includes a 3-transition approval workflow) that you can deploy yourself through App Studio or `POST /api/sys/modules`.
-- **Embedded vs external PostgreSQL:** leave `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` blank to use the embedded PostgreSQL 18 server (data directory `app.database.embedded.data-dir`, default `./data/pgdata`). Set all three to use an existing PostgreSQL 18 database; partial configuration fails fast at startup.
+- **Embedded vs external PostgreSQL:** embedded mode starts a local PostgreSQL 18 in `app.database.embedded.data-dir` (default `./data/pgdata`, env `EMBEDDED_PG_DATA_DIR`); external mode uses `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`.
 - **Tests:** `./mvnw -B -ntp test` runs the full suite against disposable embedded PostgreSQL 18 instances (metadata, DDL, data API, RBAC, relations/uploads, AI draft, approval workflow + audit trail, workflow notifications incl. mail/webhook, dashboard + CSV export, blueprint import/export, login rate limiting, security headers, virtual waiting room unit + HTTP tests).
 - **Change the default password and set a strong `JWT_SECRET` before any shared or production deployment.** Outside embedded dev mode (when an external database is configured) the server refuses to start unless the JWT secret is at least 32 characters and is not the development default (see the configuration table below).
 
@@ -97,7 +143,7 @@ insert into _sys_user_roles (user_id, role_id)
 select u.id, r.id from _sys_users u, _sys_roles r where u.username = 'editor' and r.role_code = 'UI_EDITOR';
 ```
 
-`UniversalDataController` calls `ModulePermissionService.require(moduleName, action)` before module lookup on every method: `GET` list/one → `can_read`, `POST` → `can_create`, `PUT` → `can_update`, `DELETE` → `can_delete`. A module with no grant row returns `403` for data calls (not `404`). There is no user/role admin UI yet; manage rows with SQL.
+`UniversalDataController` calls `ModulePermissionService.require(moduleName, action)` before module lookup on every method: `GET` list/one → `can_read`, `POST` → `can_create`, `PUT` → `can_update`, `DELETE` → `can_delete`. A module with no grant row returns `403` for data calls (not `404`). Day-to-day user, role and permission management is available through the **Users & Roles** page (`#/access`) and the admin APIs below; direct SQL remains possible for bootstrap or bulk changes.
 
 ## Module blueprints
 
@@ -338,7 +384,6 @@ Response: an array of `{ "id", "moduleName", "recordId", "action", "performedBy"
 The modules import each other as native ES modules (`import ... from './workflow.js'`); only function declarations are referenced at runtime, so the mutual references between `datatable.js`, `workflow.js` and `studio.js` are safe. The 401 handler is injected into `api.js` from `main.js` (`setUnauthorizedHandler`) to avoid an `api → auth` import cycle. All DOM is built with jQuery `.text()`/attribute helpers rather than HTML strings.
 
 - **Sign-in screen**: visiting the workspace without a valid JWT shows a full-screen login overlay (`admin` / `admin123` on a fresh database). The JWT is kept in `localStorage` under `nocode.jwt`; reloading verifies it with `GET /api/auth/me` (expired or forged tokens return to the login screen). `$.ajaxSetup` attaches `Authorization: Bearer <token>` to every API call, and any `401` clears the token, resets the workspace and shows the login screen with a "Session expired" notice. The top bar shows the signed-in user, their roles and a **Sign out** button.
-- **Sign-in screen**: visiting the workspace without a valid JWT shows a full-screen login overlay (`admin` / `admin123` on a fresh database). The JWT is kept in `localStorage` under `nocode.jwt`; reloading verifies it with `GET /api/auth/me` (expired or forged tokens return to the login screen). `$.ajaxSetup` attaches `Authorization: Bearer <token>` to every API call, and any `401` clears the token, resets the workspace and shows the login screen with a "Session expired" notice. The top bar shows the signed-in user, their roles and a **Sign out** button.
 - **Permission-driven UI**: the sidebar, overview cards and stats only include modules the user may read. **App Studio**, **AI App Generator**, **New module** and **Edit schema** are shown to `SUPER_ADMIN` only; **New record** needs `can_create`; row **Edit** needs `can_update`; row **Delete** needs `can_delete`. Direct hash navigation to `#/studio` or to a module without `can_read` is blocked with a toast. The UI only hides controls — every call is also enforced by the server.
 - **Data view** (`#/data/{moduleName}`) has debounced search, sortable columns, page-size and pagination controls, and Edit/Delete buttons. The record modal is generated from `_sys_fields` metadata (text, number, date, datetime, switch for booleans, option selects, searchable relation selects, file/image pickers, JSON editor) and validates before `POST`/`PUT /api/data/{moduleName}`. Delete asks for confirmation and explains soft vs hard delete. Every row has an **Audit** button (requires `can_read`).
 - **Workflow in the data view**: when the module has an enabled workflow the table adds a sortable **Status** column and a **Remarks** column. Status is rendered as a coloured badge (`DRAFT`, `PENDING REVIEW`, `APPROVED`, `REJECTED`, or another configured state). The row's action cell shows one button per transition whose `from` matches the record's current status **and** whose `allowedRoles` include one of the signed-in user's roles (button text is the transition `label`). Clicking a transition opens a dialog showing the status path (`from → to`), an optional or required remarks textarea (required transitions are validated client-side and by the server), and any server error inline. A successful transition shows a `Transitioned to <status>` toast and refreshes the module metadata and table. `SUPER_ADMIN` only sees transition buttons for transitions that explicitly list `SUPER_ADMIN`.
@@ -427,7 +472,7 @@ The workspace UI is at `/` (sign in with `admin` / `admin123` on a fresh databas
 
 ### Browser verification (workspace-only)
 
-Three Playwright scripts in `.freecode/` exercise the preview UI against `http://127.0.0.1:3000` using the preinstalled Playwright at `/opt/freecode-tools/node_modules/playwright` and the DB port from `data/pgdata/postmaster.pid`. They are excluded from the source archive and require fixture users/modules that they or the operator create first. Run them from the project root with `DB_PORT=<port> node .freecode/<script>.cjs`:
+The Playwright regression scripts in `.freecode/` (workspace-only, not part of the source archive) exercise the preview UI against `http://127.0.0.1:3000` using the preinstalled Playwright at `/opt/freecode-tools/node_modules/playwright` and the DB port from `data/pgdata/postmaster.pid`. They are excluded from the source archive and require fixture users/modules that they or the operator create first. Run them from the project root with `DB_PORT=<port> node .freecode/<script>.cjs`:
 
 - `.freecode/rbac-ui-check.cjs` — authentication, session restore, `SUPER_ADMIN`/limited permission gating.
 - `.freecode/relation-upload-ui-check.cjs` — relation lookups, file/image upload and Studio display-field updates.
