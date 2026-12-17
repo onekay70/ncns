@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="description" content="NoCode Workspace virtual waiting room.">
+    <title>Waiting room · NoCode Workspace</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="queue-page">
+<main class="queue-screen" id="queueScreen">
+    <section class="queue-card" aria-labelledby="queueTitle">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="brand-mark-bg" width="64" height="64" rx="14"/><path class="brand-mark-letter" d="M17 45V19h7l11 16V19h7v26h-7L24 29v16z"/><circle class="brand-mark-dot" cx="48" cy="45" r="4"/></svg></span>
+            <span class="auth-brand-copy">
+                <strong>NoCode Workspace</strong>
+                <small>Virtual waiting room</small>
+            </span>
+        </div>
+
+        <p class="auth-kicker">High demand</p>
+        <h1 class="auth-title" id="queueTitle">You’re in the waiting room</h1>
+        <p class="auth-lead" id="queueLead">The workspace is busy right now. Keep this page open — you’ll be let in automatically as soon as a spot opens up.</p>
+
+        <div id="queueAlert" class="alert alert-danger d-none" role="alert"></div>
+
+        <div class="queue-stats" role="status" aria-live="polite">
+            <div class="queue-stat">
+                <span class="queue-stat-label">Your position</span>
+                <strong class="queue-stat-value" id="queuePosition">—</strong>
+            </div>
+            <div class="queue-stat">
+                <span class="queue-stat-label">Estimated wait</span>
+                <strong class="queue-stat-value queue-stat-wait" id="queueWait">—</strong>
+            </div>
+        </div>
+
+        <div class="queue-progress" aria-hidden="true"><span id="queueProgressBar"></span></div>
+
+        <dl class="queue-meta">
+            <div>
+                <dt>People ahead of you</dt>
+                <dd id="queueAhead">—</dd>
+            </div>
+            <div>
+                <dt>Waiting in queue</dt>
+                <dd id="queueLength">—</dd>
+            </div>
+            <div>
+                <dt>Active sessions</dt>
+                <dd id="queueCapacity">—</dd>
+            </div>
+        </dl>
+
+        <div class="queue-refresh">
+            <span class="auth-spinner" aria-hidden="true"></span>
+            <span id="queueRefreshText">Checking again every 5 seconds…</span>
+        </div>
+
+        <p class="auth-hint">Your place is tied to a secure cookie in this browser, so keep this tab open and don’t clear cookies. If you close or leave this page for too long, you may lose your spot.</p>
+    </section>
+</main>
+<script src="/js/queue.js" defer></script>
+</body>
+</html>

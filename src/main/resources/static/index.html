@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="NoCode Workspace: design modules, generate blueprints and manage records without SQL.">
+    <title>NoCode Workspace</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- Sign-in screen (shown until a valid JWT is available) ------------------ -->
+<div class="auth-screen" id="authScreen" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="auth-card">
+        <div class="auth-brand">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="brand-mark-bg" width="64" height="64" rx="14"/><path class="brand-mark-letter" d="M17 45V19h7l11 16V19h7v26h-7L24 29v16z"/><circle class="brand-mark-dot" cx="48" cy="45" r="4"/></svg></span>
+            <span class="auth-brand-copy">
+                <strong>NoCode Workspace</strong>
+                <small>Secure sign in</small>
+            </span>
+        </div>
+
+        <div id="authChecking" class="auth-checking d-none" role="status">
+            <span class="auth-spinner" aria-hidden="true"></span>
+            <span>Checking your session…</span>
+        </div>
+
+        <div id="authPanel">
+            <p class="auth-kicker">Welcome back</p>
+            <h2 class="auth-title" id="authTitle">Sign in to continue</h2>
+            <p class="auth-lead">Use your workspace account. Your role decides which modules and actions are available.</p>
+
+            <div id="authAlert" class="alert alert-danger d-none" role="alert"></div>
+
+            <form id="loginForm" novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="loginUsername">Username</label>
+                    <input class="form-control" id="loginUsername" name="username" type="text"
+                           autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="loginPassword">Password</label>
+                    <input class="form-control" id="loginPassword" name="password" type="password"
+                           autocomplete="current-password" maxlength="200" required>
+                </div>
+                <button class="btn btn-ink auth-submit" id="loginSubmitBtn" type="submit">Sign in</button>
+            </form>
+
+            <p class="auth-hint">First run? The seeded administrator signs in with <code>admin</code> / <code>admin123</code>. Change that password before sharing the workspace.</p>
+        </div>
+    </div>
+</div>
+
+<div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-head">
+            <a class="brand" href="#/overview" aria-label="NoCode Workspace home">
+                <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="brand-mark-bg" width="64" height="64" rx="14"/><path class="brand-mark-letter" d="M17 45V19h7l11 16V19h7v26h-7L24 29v16z"/><circle class="brand-mark-dot" cx="48" cy="45" r="4"/></svg></span>
+                <span class="brand-copy">
+                    <strong>NoCode</strong>
+                    <small>Workspace</small>
+                </span>
+            </a>
+            <button class="btn sidebar-close d-lg-none" id="sidebarClose" type="button" aria-label="Close navigation">×</button>
+        </div>
+
+        <button class="btn btn-ai" id="openAiBtn" type="button">
+            <span class="ai-spark" aria-hidden="true">✦</span>
+            <span>AI App Generator</span>
+            <span class="ai-tag">draft</span>
+        </button>
+
+        <nav class="sidebar-nav" aria-label="Modules and tools">
+            <div class="side-group">
+                <a class="side-link" data-nav="overview" href="#/overview">
+                    <span class="side-icon" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.2"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.2"/></svg>
+                    </span>
+                    <span>Overview</span>
+                </a>
+                <a class="side-link" data-nav="studio" href="#/studio">
+                    <span class="side-icon" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6h12M4 10h12M4 14h7"/><circle cx="8" cy="6" r="1.7" fill="currentColor" stroke="none"/><circle cx="13" cy="10" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="14" r="1.7" fill="currentColor" stroke="none"/></svg>
+                    </span>
+                    <span>App Studio</span>
+                </a>
+            </div>
+
+            <div class="side-section-head">
+                <span>Modules</span>
+                <button class="side-icon-btn" id="refreshModulesBtn" type="button" title="Reload module list" aria-label="Reload module list">
+                    <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 3.5V7h-3.5"/></svg>
+                </button>
+            </div>
+            <div id="moduleNav" class="module-nav">
+                <div class="side-placeholder">Loading modules…</div>
+            </div>
+
+            <div id="adminNav" class="side-admin-group d-none">
+                <div class="side-section-head">
+                    <span>Administration</span>
+                </div>
+                <a class="side-link" data-nav="access" href="#/access">
+                    <span class="side-icon" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.2" cy="6.4" r="2.6"/><path d="M2.6 16c.4-2.7 2.3-4.2 4.6-4.2s4.2 1.5 4.6 4.2"/><path d="M13.4 4.5a2.4 2.4 0 0 1 0 4.6M14.6 12.2c1.7.4 2.7 1.7 3 3.8"/></svg>
+                    </span>
+                    <span>Users &amp; Roles</span>
+                </a>
+            </div>
+        </nav>
+
+        <div class="sidebar-foot">
+            <a href="/admin" target="_blank" rel="noopener">Spring Admin <span aria-hidden="true">↗</span></a>
+            <span>NoCode Framework</span>
+        </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <div class="workspace-main">
+        <header class="topbar">
+            <button class="btn sidebar-toggle d-lg-none" id="sidebarToggle" type="button" aria-label="Open navigation">
+                <span aria-hidden="true">☰</span>
+            </button>
+            <div class="topbar-title">
+                <span class="crumb" id="topbarCrumb">Workspace</span>
+                <h1 id="topbarTitle">Overview</h1>
+            </div>
+            <div class="topbar-actions">
+                <span class="pill pill-status is-loading" id="apiStatus">
+                    <span class="dot" aria-hidden="true"></span><span id="apiStatusText">Connecting</span>
+                </span>
+                <button class="btn btn-outline-dark btn-sm d-none d-sm-inline-flex" id="topbarRefreshBtn" type="button">Refresh</button>
+                <div class="user-chip d-none" id="userChip">
+                    <span class="user-avatar" id="userAvatar" aria-hidden="true">?</span>
+                    <span class="user-copy">
+                        <strong id="userName">—</strong>
+                        <small id="userRoles"></small>
+                    </span>
+                    <button class="btn btn-outline-dark btn-sm" id="logoutBtn" type="button" title="Sign out of this workspace">Sign out</button>
+                </div>
+            </div>
+        </header>
+
+        <main id="main" class="content" tabindex="-1">
+
+            <!-- Overview ------------------------------------------------------ -->
+            <section class="view" id="view-overview" aria-labelledby="overviewHeading">
+                <div class="view-head">
+                    <div>
+                        <p class="eyebrow">Workspace</p>
+                        <h2 id="overviewHeading">Your no-code modules</h2>
+                        <p class="lead">Pick a module to open its data table, or design a new one in App Studio. Every module is backed by an <code>app_*</code> table created from its JSON blueprint.</p>
+                    </div>
+                    <div class="view-actions">
+                        <button class="btn btn-outline-dark" id="overviewAiBtn" type="button"><span aria-hidden="true">✦</span> AI App Generator</button>
+                        <a class="btn btn-ink" id="overviewNewBtn" href="#/studio">+ New module</a>
+                    </div>
+                </div>
+
+                <div class="stat-grid">
+                    <article class="stat-card">
+                        <span class="stat-label">Modules</span>
+                        <strong id="statModules">–</strong>
+                        <span class="stat-note">registered in <code>_sys_modules</code></span>
+                    </article>
+                    <article class="stat-card">
+                        <span class="stat-label">Fields defined</span>
+                        <strong id="statFields">–</strong>
+                        <span class="stat-note">typed columns across all modules</span>
+                    </article>
+                    <article class="stat-card">
+                        <span class="stat-label">Soft delete</span>
+                        <strong id="statSoftDelete">–</strong>
+                        <span class="stat-note">modules that keep deleted rows</span>
+                    </article>
+                </div>
+
+                <!-- Dashboard home: figures from GET /api/sys/dashboard-stats (Bootstrap cards) -->
+                <section id="overviewDashboard" class="dashboard-section" aria-label="Dashboard summary">
+                    <div id="dashboardAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="row g-3 dashboard-cards">
+                        <div class="col-12 col-sm-6 col-lg-4">
+                            <div class="card dashboard-card h-100" id="dashTotalCard">
+                                <div class="card-body">
+                                    <span class="stat-label">Total records</span>
+                                    <strong id="dashTotalRecords" class="dashboard-value">–</strong>
+                                    <span class="stat-note" id="dashTotalRecordsNote">active records in modules you can read</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-4">
+                            <div class="card dashboard-card h-100" id="dashPendingCard">
+                                <div class="card-body">
+                                    <span class="stat-label">Pending approvals</span>
+                                    <strong id="dashPendingApprovals" class="dashboard-value">–</strong>
+                                    <span class="stat-note" id="dashPendingApprovalsNote">records waiting for a workflow transition</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-12 col-lg-4">
+                            <div class="card dashboard-card h-100" id="dashModulesCard">
+                                <div class="card-body">
+                                    <span class="stat-label">Accessible modules</span>
+                                    <strong id="dashModuleCount" class="dashboard-value">–</strong>
+                                    <span class="stat-note" id="dashModuleCountNote">modules your roles can open</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-3 dashboard-panels">
+                        <div class="col-12 col-xl-5">
+                            <div class="card dashboard-panel h-100">
+                                <div class="card-header dashboard-panel-head">
+                                    <h3>Records by module</h3>
+                                    <span class="dashboard-meta" id="dashboardModulesMeta"></span>
+                                </div>
+                                <div class="card-body p-0">
+                                    <div id="dashboardRecords" class="dashboard-records"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-xl-7">
+                            <div class="card dashboard-panel h-100">
+                                <div class="card-header dashboard-panel-head">
+                                    <h3>Recent activity</h3>
+                                    <span class="dashboard-meta" id="dashboardActivityMeta"></span>
+                                </div>
+                                <div class="card-body">
+                                    <div id="dashboardActivity" class="dashboard-activity" aria-live="polite"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div id="overviewModules" class="module-grid" aria-live="polite"></div>
+
+                <div id="overviewEmpty" class="empty-state d-none">
+                    <p class="eyebrow">No modules yet</p>
+                    <h3 id="overviewEmptyTitle">Create your first module</h3>
+                    <p id="overviewEmptyText">Define fields visually in App Studio, or describe the app you want and let the draft generator start the blueprint for you.</p>
+                    <div class="empty-actions" id="overviewEmptyActions">
+                        <a class="btn btn-ink" href="#/studio">Open App Studio</a>
+                        <button class="btn btn-outline-dark" id="overviewEmptyAiBtn" type="button">Generate with AI</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Data view ----------------------------------------------------- -->
+            <section class="view d-none" id="view-data" aria-labelledby="dataTitle">
+                <div class="view-head">
+                    <div>
+                        <p class="eyebrow" id="dataEyebrow">Module</p>
+                        <h2 id="dataTitle">Records</h2>
+                        <p class="lead" id="dataSubtitle"></p>
+                        <div class="module-badges" id="dataMeta"></div>
+                    </div>
+                    <div class="view-actions">
+                        <button class="btn btn-outline-dark" id="dataEditSchemaBtn" type="button">Edit schema</button>
+                        <button class="btn btn-ink" id="dataNewBtn" type="button">+ New record</button>
+                    </div>
+                </div>
+
+                <div class="card table-card">
+                    <div class="table-toolbar">
+                        <div class="search-box">
+                            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="m12.5 12.5 4 4"/></svg>
+                            <input id="dataSearch" type="search" class="form-control" placeholder="Search text fields…" autocomplete="off" aria-label="Search records">
+                        </div>
+                        <div class="toolbar-right">
+                            <button class="btn btn-outline-dark btn-sm" id="dataExportBtn" type="button" title="Download all records matching the current search and sort as a CSV file">Export CSV</button>
+                            <label class="page-size" for="dataSize">Rows
+                                <select id="dataSize" class="form-select form-select-sm">
+                                    <option value="10">10</option>
+                                    <option value="20" selected>20</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                </select>
+                            </label>
+                            <button class="btn btn-outline-dark btn-sm" id="dataRefreshBtn" type="button">Refresh</button>
+                        </div>
+                    </div>
+                    <div id="dataAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="table-responsive" id="dataTableWrap">
+                        <table class="table align-middle data-table" id="dataTable">
+                            <thead id="dataHead"></thead>
+                            <tbody id="dataBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="dataEmpty" class="empty-state d-none">
+                        <h3 id="dataEmptyTitle">No records yet</h3>
+                        <p id="dataEmptyText">Create the first record with the “New record” button.</p>
+                    </div>
+                    <div class="table-foot">
+                        <span id="dataRange" class="text-muted small"></span>
+                        <div class="pager">
+                            <button class="btn btn-sm btn-outline-dark" id="dataPrevBtn" type="button">← Prev</button>
+                            <span id="dataPageInfo" class="small"></span>
+                            <button class="btn btn-sm btn-outline-dark" id="dataNextBtn" type="button">Next →</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- App Studio ---------------------------------------------------- -->
+            <section class="view d-none" id="view-studio" aria-labelledby="studioHeading">
+                <div class="view-head">
+                    <div>
+                        <p class="eyebrow">App Studio</p>
+                        <h2 id="studioHeading">Visual module builder</h2>
+                        <p class="lead">Define the module and its fields, preview the JSON blueprint, then deploy it live. The table and metadata are created in one transaction.</p>
+                    </div>
+                    <div class="view-actions">
+                        <select id="studioLoadSelect" class="form-select form-select-sm studio-load-select" aria-label="Load an existing module">
+                            <option value="">Load existing module…</option>
+                        </select>
+                        <button class="btn btn-outline-dark" id="studioNewBtn" type="button">New module</button>
+                        <button class="btn btn-outline-dark" id="studioExportBlueprintsBtn" type="button" title="Download every module blueprint as one JSON bundle">Export All Blueprints</button>
+                        <button class="btn btn-outline-dark" id="studioImportBlueprintsBtn" type="button" title="Import a blueprint JSON bundle and synchronise the database tables">Import Blueprints</button>
+                    </div>
+                </div>
+
+                <div class="studio-grid">
+                    <div class="studio-builder">
+                        <div class="card builder-meta-card">
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-5">
+                                        <label class="form-label" for="studioModuleName">Module name</label>
+                                        <input id="studioModuleName" class="form-control" placeholder="e.g. permohonan_vendor" autocomplete="off" spellcheck="false" maxlength="47">
+                                        <div class="form-text">Lowercase letters, digits and underscores. Table <code>app_&lt;name&gt;</code> is created automatically.</div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="studioLabel">Display label</label>
+                                        <input id="studioLabel" class="form-control" placeholder="e.g. Permohonan Vendor" autocomplete="off" maxlength="160">
+                                        <div class="form-text">Shown in navigation and page headings.</div>
+                                    </div>
+                                    <div class="col-md-3 d-flex align-items-end">
+                                        <div class="form-check form-switch studio-switch mb-2">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="studioSoftDelete" checked>
+                                            <label class="form-check-label" for="studioSoftDelete">Soft delete</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="studioModeNote" class="mode-note d-none mt-3"></div>
+                            </div>
+                        </div>
+
+                        <div class="fields-head">
+                            <h3>Fields <span id="studioFieldCount" class="count-badge">0</span></h3>
+                            <button class="btn btn-outline-dark btn-sm" id="studioAddFieldBtn" type="button">+ Add field</button>
+                        </div>
+                        <div id="studioFields" class="studio-fields"></div>
+                        <div id="studioNoFields" class="empty-state d-none">
+                            <h3>No fields yet</h3>
+                            <p>Add at least one field so records have data to store.</p>
+                        </div>
+                        <datalist id="studioModuleList"></datalist>
+                    </div>
+
+                    <aside class="studio-preview" aria-label="Blueprint preview and deploy">
+                        <div class="card preview-card">
+                            <div class="card-header preview-head">
+                                <span>Blueprint JSON preview</span>
+                                <button class="btn btn-sm btn-outline-dark" id="studioCopyBtn" type="button">Copy</button>
+                            </div>
+                            <div id="studioBuildHint" class="build-hint d-none"></div>
+                            <pre class="json-preview" id="studioPreview" aria-live="polite">{}</pre>
+                        </div>
+                        <div id="studioFeedback" class="alert d-none" role="alert" aria-live="polite"></div>
+                        <button class="btn btn-deploy w-100" id="studioDeployBtn" type="button">Deploy live</button>
+                        <p class="preview-hint">Sends the blueprint to <code>POST /api/sys/modules</code>. Updates are additive: existing fields keep their storage settings.</p>
+                    </aside>
+                </div>
+
+                <div class="card builder-meta-card studio-workflow-card">
+                    <div class="card-body">
+                        <div class="workflow-head">
+                            <div>
+                                <h3>Approval workflow <span id="studioTransitionCount" class="count-badge">0</span></h3>
+                                <p class="workflow-sub">Optional state machine stored in <code>_sys_workflows</code>. Enabling it injects <code>workflow_status</code> and <code>workflow_remarks</code> columns; those field names are reserved.</p>
+                            </div>
+                            <div class="form-check form-switch studio-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="studioWorkflowEnabled" aria-label="Enable approval workflow">
+                                <label class="form-check-label" for="studioWorkflowEnabled">Enable workflow</label>
+                            </div>
+                        </div>
+                        <p id="studioWorkflowOffNote" class="workflow-off-note mb-0">Workflow is off. Enable it to define status transitions, allowed roles and remark rules.</p>
+                        <div id="studioWorkflowEditor" class="d-none">
+                            <div class="row g-3 align-items-end workflow-initial-row">
+                                <div class="col-sm-6 col-md-4">
+                                    <label class="form-label" for="studioWorkflowInitialStatus">Initial status</label>
+                                    <input id="studioWorkflowInitialStatus" class="form-control form-control-sm" value="DRAFT" maxlength="50" autocomplete="off" spellcheck="false" placeholder="DRAFT">
+                                    <div class="form-text">Assigned to new records. Uppercase letters, digits and underscores.</div>
+                                </div>
+                            </div>
+                            <div class="wf-transition-head d-none d-xl-grid" aria-hidden="true">
+                                <span>Action</span><span>Label</span><span>From</span><span>To</span><span>Allowed roles</span><span>Notify roles</span><span>Webhook URL</span><span>Remarks</span><span></span>
+                            </div>
+                            <div id="studioTransitions" class="studio-transitions"></div>
+                            <button class="btn btn-outline-dark btn-sm mt-2" id="studioAddTransitionBtn" type="button">+ Add transition</button>
+                            <div class="form-text mt-2">Roles are comma-separated role codes (for example <code>MAKER, SUPER_ADMIN</code>). Transitions with “Require remarks” reject blank remarks. Optional <strong>Notify roles</strong> and <strong>Webhook URL</strong> send alerts after the transition commits: role holders with an email address get an email when SMTP is configured (<code>MAIL_HOST</code>), and the webhook receives a JSON POST. Each delivery is recorded in the audit trail.</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Administration: Users & Roles ---------------------------------- -->
+            <section class="view d-none" id="view-access" aria-labelledby="accessHeading">
+                <div class="view-head">
+                    <div>
+                        <p class="eyebrow">Administration</p>
+                        <h2 id="accessHeading">Users &amp; Roles</h2>
+                        <p class="lead">Create workspace accounts, assign roles and choose which modules each role can create, read, update or delete. Changes apply immediately to signed-in users.</p>
+                    </div>
+                    <div class="view-actions">
+                        <span class="badge-soft is-forest">SUPER_ADMIN only</span>
+                    </div>
+                </div>
+
+                <div class="access-tabs-bar">
+                    <ul class="nav nav-tabs access-tabs" id="accessTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="accessUsersTab" data-bs-toggle="tab" data-bs-target="#accessUsersPane" type="button" role="tab" aria-controls="accessUsersPane" aria-selected="true">Users <span class="tab-count" id="accessUsersCount">0</span></button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="accessMatrixTab" data-bs-toggle="tab" data-bs-target="#accessMatrixPane" type="button" role="tab" aria-controls="accessMatrixPane" aria-selected="false">Permissions Matrix</button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="tab-content access-tab-content" id="accessTabContent">
+                    <!-- Users tab -->
+                    <div class="tab-pane fade show active" id="accessUsersPane" role="tabpanel" aria-labelledby="accessUsersTab" tabindex="0">
+                        <div class="card table-card">
+                            <div class="table-toolbar">
+                                <div class="search-box">
+                                    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="m12.5 12.5 4 4"/></svg>
+                                    <input id="accessUserSearch" type="search" class="form-control" placeholder="Search users, names, emails or roles…" autocomplete="off" aria-label="Search users">
+                                </div>
+                                <div class="toolbar-right">
+                                    <button class="btn btn-outline-dark btn-sm" id="accessUsersRefreshBtn" type="button">Refresh</button>
+                                    <button class="btn btn-ink btn-sm" id="accessNewUserBtn" type="button">+ New user</button>
+                                </div>
+                            </div>
+                            <div id="accessUsersAlert" class="alert alert-danger d-none" role="alert"></div>
+                            <div class="table-responsive" id="accessUsersTableWrap">
+                                <table class="table align-middle data-table access-users-table" id="accessUsersTable">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">User</th>
+                                            <th scope="col">Email</th>
+                                            <th scope="col">Roles</th>
+                                            <th scope="col">Status</th>
+                                            <th scope="col">Created</th>
+                                            <th scope="col" class="col-actions">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="accessUsersBody"></tbody>
+                                </table>
+                            </div>
+                            <div id="accessUsersEmpty" class="empty-state d-none">
+                                <h3 id="accessUsersEmptyTitle">No users yet</h3>
+                                <p id="accessUsersEmptyText">Create the first workspace account.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Permissions matrix tab -->
+                    <div class="tab-pane fade" id="accessMatrixPane" role="tabpanel" aria-labelledby="accessMatrixTab" tabindex="0">
+                        <div class="card table-card access-matrix-card">
+                            <div class="access-matrix-bar">
+                                <div class="access-role-pick">
+                                    <label class="form-label" for="permRoleSelect">Role</label>
+                                    <select id="permRoleSelect" class="form-select" aria-label="Select a role"></select>
+                                    <div class="form-text" id="permRoleHint"></div>
+                                </div>
+                                <div class="access-matrix-actions">
+                                    <span id="permDirtyNote" class="access-dirty-note d-none">Unsaved changes</span>
+                                    <button class="btn btn-outline-dark btn-sm" id="permResetBtn" type="button">Discard</button>
+                                    <button class="btn btn-ink btn-sm access-save-btn" id="permSaveBtn" type="button">Save permissions</button>
+                                </div>
+                            </div>
+                            <div id="accessMatrixAlert" class="alert alert-danger d-none" role="alert"></div>
+                            <div class="table-responsive perm-matrix-wrap" id="permMatrixWrap">
+                                <table class="table perm-matrix" id="permMatrixTable">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Module</th>
+                                            <th scope="col" class="perm-col">Create</th>
+                                            <th scope="col" class="perm-col">Read</th>
+                                            <th scope="col" class="perm-col">Update</th>
+                                            <th scope="col" class="perm-col">Delete</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="permMatrixBody"></tbody>
+                                </table>
+                            </div>
+                            <div id="permMatrixEmpty" class="empty-state d-none">
+                                <h3>No modules to configure</h3>
+                                <p>Deploy a module in App Studio first; its module name then appears here so you can grant Create, Read, Update and Delete per role.</p>
+                                <div class="empty-actions">
+                                    <a class="btn btn-ink" href="#/studio">Open App Studio</a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="access-roles-head">
+                            <div>
+                                <h3>Roles <span id="accessRoleCount" class="count-badge">0</span></h3>
+                                <p class="access-roles-sub">Role codes are used in workflow transitions (<code>allowedRoles</code>) and permission rows.</p>
+                            </div>
+                            <button class="btn btn-outline-dark btn-sm" id="accessNewRoleBtn" type="button">+ New role</button>
+                        </div>
+                        <div id="accessRolesAlert" class="alert alert-danger d-none" role="alert"></div>
+                        <div class="access-roles-list" id="accessRolesList"></div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+</div>
+
+<!-- AI App Generator modal ------------------------------------------------- -->
+<div class="modal fade" id="aiModal" tabindex="-1" aria-labelledby="aiModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="modal-kicker">Draft generator</p>
+                    <h5 class="modal-title" id="aiModalTitle">AI App Generator</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-3">Describe the app you need in English or Bahasa Melayu. A draft blueprint is generated and loaded into App Studio so you can review it before deploying.</p>
+                <label for="aiPrompt" class="form-label fw-semibold">Describe your app</label>
+                <textarea id="aiPrompt" class="form-control" rows="5" maxlength="2000" placeholder="e.g. Build a vendor application with name, email, phone, address, active status and attachments"></textarea>
+                <div class="ai-examples mt-2">
+                    <span class="ai-examples-label">Try:</span>
+                    <button type="button" class="ai-example" data-prompt="Build a vendor application with name, email, phone, address, active status and attachments">Vendor application</button>
+                    <button type="button" class="ai-example" data-prompt="Saya ingin buat aplikasi inventori untuk simpan rekod stok dengan nama barang, harga, kuantiti, kategori, lampiran dan tarikh luput">Inventori (BM)</button>
+                    <button type="button" class="ai-example" data-prompt="Create a booking app for meeting rooms with room name, start date, end date, amount and notes">Room booking</button>
+                    <button type="button" class="ai-example" data-prompt="Aplikasi perbelanjaan untuk rekod tuntutan dengan nama, jumlah, kategori, catatan dan tarikh">Perbelanjaan (BM)</button>
+                </div>
+                <div id="aiAlert" class="alert alert-danger d-none mt-3" role="alert"></div>
+                <p class="simulated-note mt-3 mb-0">
+                    <strong>Draft only:</strong> the server sends this prompt to its configured AI model when one is connected, or to a built-in keyword-based simulator when none is configured. The result says which one answered — review and adjust the fields in App Studio before deploying.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-ink" id="aiGenerateBtn"><span aria-hidden="true">✦</span> Generate blueprint</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Dynamic record modal --------------------------------------------------- -->
+<div class="modal fade" id="recordModal" tabindex="-1" aria-labelledby="recordModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="recordForm" novalidate>
+                <div class="modal-header">
+                    <div>
+                        <p class="modal-kicker" id="recordModalKicker">New record</p>
+                        <h5 class="modal-title" id="recordModalTitle">Record</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="recordFormAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div id="recordFormFields" class="row g-3"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="recordSaveBtn">Create record</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete confirmation modal ---------------------------------------------- -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="modal-kicker">Confirm delete</p>
+                    <h5 class="modal-title" id="deleteModalTitle">Delete record</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p id="deleteModalText" class="mb-2"></p>
+                <p id="deleteModalHint" class="text-muted small mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger-soft" id="deleteConfirmBtn">Delete record</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Audit history modal ---------------------------------------------------- -->
+<div class="modal fade" id="auditModal" tabindex="-1" aria-labelledby="auditModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="modal-kicker">Audit history</p>
+                    <h5 class="modal-title" id="auditModalTitle">Audit history</h5>
+                    <p class="modal-subtitle mb-0" id="auditModalSubtitle"></p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="auditAlert" class="alert alert-danger d-none" role="alert"></div>
+                <div id="auditEntries" class="audit-entries"></div>
+            </div>
+            <div class="modal-footer">
+                <span class="modal-foot-note">Snapshots are read-only; <code>_sys_audit_logs</code> is append-only.</span>
+                <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Workflow transition modal ----------------------------------------------- -->
+<div class="modal fade" id="transitionModal" tabindex="-1" aria-labelledby="transitionModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="transitionForm" novalidate>
+                <div class="modal-header">
+                    <div>
+                        <p class="modal-kicker">Workflow action</p>
+                        <h5 class="modal-title" id="transitionModalTitle">Transition</h5>
+                        <p class="modal-subtitle mb-0" id="transitionModalText"></p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="transitionAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <label class="form-label" for="transitionRemarks"><span id="transitionRemarksText">Remarks</span><span id="transitionRemarksReq" class="req d-none" aria-hidden="true">*</span></label>
+                    <textarea id="transitionRemarks" class="form-control" rows="3" maxlength="4000" placeholder="Optional note for the audit trail"></textarea>
+                    <div class="form-text">Stored in <code>workflow_remarks</code> and captured in the audit trail.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="transitionConfirmBtn">Apply transition</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- User create/edit modal -------------------------------------------------- -->
+<div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="userForm" novalidate>
+                <div class="modal-header">
+                    <div>
+                        <p class="modal-kicker" id="userModalKicker">New user</p>
+                        <h5 class="modal-title" id="userModalTitle">Create user</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="userFormAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="userUsernameInput">Username</label>
+                            <input id="userUsernameInput" class="form-control" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. aisyah">
+                            <div class="form-text" id="userUsernameHint">Letters, digits, dots, underscores or hyphens.</div>
+                        </div>
+                        <div class="col-sm-6" id="userPasswordRow">
+                            <label class="form-label" for="userPasswordInput">Password</label>
+                            <input id="userPasswordInput" class="form-control" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters">
+                            <div class="form-text">Stored as a BCrypt hash.</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="userFullNameInput">Full name</label>
+                            <input id="userFullNameInput" class="form-control" type="text" maxlength="160" autocomplete="off" placeholder="Optional">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="userEmailInput">Email</label>
+                            <input id="userEmailInput" class="form-control" type="email" maxlength="255" autocomplete="off" placeholder="Optional">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch studio-switch mb-0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="userActiveInput" checked>
+                                <label class="form-check-label" for="userActiveInput">Active account</label>
+                            </div>
+                            <div class="form-text" id="userActiveHint">Inactive users cannot sign in and their existing sessions stop working.</div>
+                        </div>
+                        <div class="col-12">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-1 flex-wrap">
+                                <span class="form-label mb-0">Roles</span>
+                                <span class="form-text m-0">Select every role this user should have.</span>
+                            </div>
+                            <div id="userRolesList" class="role-pick-grid"></div>
+                            <div id="userRolesEmpty" class="form-text d-none">No roles exist yet. Close this dialog and create one in the Permissions Matrix tab.</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="userSaveBtn">Create user</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Reset password modal ---------------------------------------------------- -->
+<div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-labelledby="resetPasswordTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="resetPasswordForm" novalidate>
+                <div class="modal-header">
+                    <div>
+                        <p class="modal-kicker">Credentials</p>
+                        <h5 class="modal-title" id="resetPasswordTitle">Reset password</h5>
+                        <p class="modal-subtitle mb-0">Set a new password for <strong id="resetPasswordUser">—</strong>.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="resetPasswordAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="mb-3">
+                        <label class="form-label" for="resetPasswordInput">New password</label>
+                        <input id="resetPasswordInput" class="form-control" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="resetPasswordConfirm">Confirm new password</label>
+                        <input id="resetPasswordConfirm" class="form-control" type="password" maxlength="72" autocomplete="new-password">
+                    </div>
+                    <p class="text-muted small mb-0">The old password stops working immediately. Already-issued tokens keep working until they expire or the account is deactivated.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="resetPasswordSaveBtn">Reset password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Role create/rename modal ------------------------------------------------ -->
+<div class="modal fade" id="roleModal" tabindex="-1" aria-labelledby="roleModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="roleForm" novalidate>
+                <div class="modal-header">
+                    <div>
+                        <p class="modal-kicker" id="roleModalKicker">New role</p>
+                        <h5 class="modal-title" id="roleModalTitle">Create role</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="roleFormAlert" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="mb-3">
+                        <label class="form-label" for="roleCodeInput">Role code</label>
+                        <input id="roleCodeInput" class="form-control" type="text" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="e.g. MAKER">
+                        <div class="form-text" id="roleCodeHint">Letters, digits and underscores; starts with a letter. Cannot be changed later.</div>
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label" for="roleNameInput">Role name</label>
+                        <input id="roleNameInput" class="form-control" type="text" maxlength="160" autocomplete="off" placeholder="e.g. Application Maker">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-ink" id="roleSaveBtn">Create role</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Administration confirmation modal --------------------------------------- -->
+<div class="modal fade" id="accessConfirmModal" tabindex="-1" aria-labelledby="accessConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="modal-kicker" id="accessConfirmKicker">Confirm action</p>
+                    <h5 class="modal-title" id="accessConfirmTitle">Confirm</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="accessConfirmAlert" class="alert alert-danger d-none" role="alert"></div>
+                <p id="accessConfirmText" class="mb-2"></p>
+                <p id="accessConfirmHint" class="text-muted small mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger-soft" id="accessConfirmBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Blueprint bundle import modal ------------------------------------------ -->
+<div class="modal fade" id="blueprintImportModal" tabindex="-1" aria-labelledby="blueprintImportTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <p class="modal-kicker">Blueprint bundle</p>
+                    <h5 class="modal-title" id="blueprintImportTitle">Import blueprints</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="blueprintImportAlert" class="alert alert-danger d-none" role="alert"></div>
+                <p class="blueprint-import-note">Upload a JSON bundle exported with <strong>Export All Blueprints</strong>, or paste its contents below. Modules are created or updated additively: missing columns are added to the matching <code>app_*</code> table, existing tables and rows are never dropped, and removing fields or changing stored column types is rejected.</p>
+                <div class="mb-3">
+                    <label class="form-label" for="blueprintImportFile">Bundle file (.json)</label>
+                    <input id="blueprintImportFile" class="form-control" type="file" accept=".json,application/json">
+                </div>
+                <div class="mb-1">
+                    <label class="form-label" for="blueprintImportText">Bundle JSON</label>
+                    <textarea id="blueprintImportText" class="form-control blueprint-import-text" rows="10" spellcheck="false" autocapitalize="none" placeholder='{"format":"nocode-blueprint-bundle","version":1,"modules":[]}'></textarea>
+                    <div class="form-text" id="blueprintImportHint">Choosing a file fills this box so you can review the bundle before importing.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-ink" id="blueprintImportSubmitBtn">Import blueprints</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+<script src="/vendor/jquery/jquery.min.js"></script>
+<script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

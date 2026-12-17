@@ -1,0 +1,117 @@
+{
+  "moduleName": "permohonan_vendor",
+  "label": "Permohonan Vendor",
+  "softDelete": true,
+  "fields": [
+    {
+      "name": "nomor_registrasi",
+      "label": "Nomor Registrasi",
+      "type": "string",
+      "required": true,
+      "unique": true,
+      "maxLength": 40
+    },
+    {
+      "name": "nama_vendor",
+      "label": "Nama Vendor",
+      "type": "string",
+      "required": true,
+      "maxLength": 160
+    },
+    {
+      "name": "deskripsi",
+      "label": "Deskripsi",
+      "type": "text",
+      "maxLength": 2000
+    },
+    {
+      "name": "prioritas",
+      "label": "Prioritas",
+      "type": "integer",
+      "required": true,
+      "defaultValue": 3
+    },
+    {
+      "name": "nilai_kontrak",
+      "label": "Nilai Kontrak",
+      "type": "decimal",
+      "defaultValue": 0.00
+    },
+    {
+      "name": "aktif",
+      "label": "Aktif",
+      "type": "boolean",
+      "required": true,
+      "defaultValue": true
+    },
+    {
+      "name": "tanggal_permohonan",
+      "label": "Tanggal Permohonan",
+      "type": "date"
+    },
+    {
+      "name": "diproses_pada",
+      "label": "Diproses Pada",
+      "type": "datetime"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "string",
+      "required": true,
+      "defaultValue": "draft",
+      "maxLength": 20,
+      "options": ["draft", "review", "approved", "rejected"]
+    },
+    {
+      "name": "lampiran",
+      "label": "Lampiran",
+      "type": "jsonb",
+      "defaultValue": {"berkas": [], "catatan": null}
+    },
+    {
+      "name": "dokumen_permohonan",
+      "label": "Dokumen Permohonan",
+      "type": "file"
+    },
+    {
+      "name": "foto_lokasi",
+      "label": "Foto Lokasi",
+      "type": "image"
+    },
+    {
+      "name": "permohonan_induk_id",
+      "label": "Permohonan Induk",
+      "type": "relation",
+      "relationModule": "permohonan_vendor",
+      "relationDisplayField": "nama_vendor"
+    }
+  ],
+  "workflow": {
+    "initialStatus": "DRAFT",
+    "transitions": [
+      {
+        "action": "SUBMIT",
+        "label": "Hantar Semakan",
+        "from": "DRAFT",
+        "to": "PENDING_REVIEW",
+        "allowedRoles": ["MAKER", "SUPER_ADMIN"]
+      },
+      {
+        "action": "APPROVE",
+        "label": "Luluskan",
+        "from": "PENDING_REVIEW",
+        "to": "APPROVED",
+        "allowedRoles": ["APPROVER", "SUPER_ADMIN"]
+      },
+      {
+        "action": "REJECT",
+        "label": "Tolak",
+        "from": "PENDING_REVIEW",
+        "to": "REJECTED",
+        "allowedRoles": ["APPROVER", "SUPER_ADMIN"],
+        "requireRemarks": true
+      }
+    ]
+  }
+}
